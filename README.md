@@ -71,7 +71,7 @@ python3 search.py "your query here" --limit 10
 
 ```bash
 python3 search.py --ui
-# Open http://localhost:5000
+# Open http://localhost:5050
 ```
 
 The web UI lets you pick the collection, set the number of results and browse matches

@@ -72,25 +72,23 @@ if ! docker ps --filter "name=qdrant" --filter "status=running" | grep -q qdrant
 fi
 echo -e "${GREEN}✓ Qdrant running${NC}"
 
-# --- 3. MCP Server ---
+# --- 3. MCP Server (stdio→SSE via supergateway) ---
 echo -e "${YELLOW}Starting MCP server on port $MCP_PORT...${NC}"
 
-WORKSPACE_ENVS=""
-[ -n "$WORKSPACE_ONE" ]   && WORKSPACE_ENVS="$WORKSPACE_ENVS WORKSPACE_ONE=$WORKSPACE_ONE"
-[ -n "$WORKSPACE_TWO" ]   && WORKSPACE_ENVS="$WORKSPACE_ENVS WORKSPACE_TWO=$WORKSPACE_TWO"
-[ -n "$WORKSPACE_THREE" ] && WORKSPACE_ENVS="$WORKSPACE_ENVS WORKSPACE_THREE=$WORKSPACE_THREE"
+> "$LOG_DIR/mcp-server.log"
 
-env $WORKSPACE_ENVS \
-  QDRANT_ENDPOINT="$QDRANT_ENDPOINT" \
-  OLLAMA_ENDPOINT="$OLLAMA_ENDPOINT" \
-  MCP_SECRET="$MCP_SECRET" \
-  npx directory-indexer@latest serve \
-    --port "$MCP_PORT" \
-    >> "$LOG_DIR/mcp-server.log" 2>&1 &
+QDRANT_ENDPOINT="$QDRANT_ENDPOINT" \
+OLLAMA_ENDPOINT="$OLLAMA_ENDPOINT" \
+npx supergateway \
+  --stdio "npx directory-indexer@latest serve" \
+  --port "$MCP_PORT" \
+  --streamableHttpPath "/mcp" \
+  --outputTransport streamableHttp \
+  >> "$LOG_DIR/mcp-server.log" 2>&1 &
 
 MCP_PID=$!
 echo $MCP_PID >> "$PID_FILE"
-sleep 3
+sleep 5
 
 if ! kill -0 $MCP_PID 2>/dev/null; then
   echo -e "${RED}✗ MCP server failed to start. Check: $LOG_DIR/mcp-server.log${NC}"
@@ -115,11 +113,12 @@ if [ "$TUNNEL_TYPE" = "cloudflare" ]; then
     PUBLIC_URL="https://$CLOUDFLARE_HOSTNAME"
   else
     # Option A: trycloudflare.com (no account required)
+    > "$LOG_DIR/cloudflare.log"
     cloudflared tunnel --url "http://localhost:$MCP_PORT" \
       >> "$LOG_DIR/cloudflare.log" 2>&1 &
     echo $! >> "$PID_FILE"
-    sleep 5
-    PUBLIC_URL=$(grep -o 'https://[a-zA-Z0-9\-]*\.trycloudflare\.com' "$LOG_DIR/cloudflare.log" 2>/dev/null | head -1)
+    sleep 8
+    PUBLIC_URL=$(grep -o 'https://[a-zA-Z0-9-]*\.trycloudflare\.com' "$LOG_DIR/cloudflare.log" 2>/dev/null | head -1)
   fi
 
 else
@@ -153,8 +152,7 @@ else
   echo -e "${CYAN}║  MCP Endpoint:                                      ║${NC}"
   echo -e "${CYAN}║  ${YELLOW}${URL_DISPLAY}${CYAN}$(printf '%*s' $PAD '')║${NC}"
   echo -e "${CYAN}╚══════════════════════════════════════════════════════╝${NC}"
-  echo -e "\n  Secret header to add in your MCP client:"
-  echo -e "  ${YELLOW}X-MCP-Secret: $MCP_SECRET${NC}\n"
+  echo ""
   echo "$PUBLIC_URL" > "$HOME/.local-mcp-indexer/last-url.txt"
 fi
 

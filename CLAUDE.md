@@ -45,7 +45,7 @@ python3 search.py "query"
 python3 search.py "query" --collection workspace-one --limit 10
 
 # Start web search UI
-python3 search.py --ui              # http://localhost:5000
+python3 search.py --ui              # http://localhost:5050
 python3 search.py --ui --port 8080  # custom port
 ```
 

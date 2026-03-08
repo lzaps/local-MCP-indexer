@@ -43,28 +43,43 @@ if ! docker ps --filter "name=qdrant" --filter "status=running" | grep -q qdrant
 fi
 echo -e "${GREEN}✓ Qdrant running${NC}"
 
-# --- Index each workspace ---
-echo -e "\n${YELLOW}Starting workspace indexing...${NC}\n"
+# --- Collect workspace paths ---
+PATHS=()
+[ -n "$WORKSPACE_ONE" ]   && [ -d "$WORKSPACE_ONE" ]   && PATHS+=("$WORKSPACE_ONE")
+[ -n "$WORKSPACE_TWO" ]   && [ -d "$WORKSPACE_TWO" ]   && PATHS+=("$WORKSPACE_TWO")
+[ -n "$WORKSPACE_THREE" ] && [ -d "$WORKSPACE_THREE" ] && PATHS+=("$WORKSPACE_THREE")
 
-index_workspace() {
-  local name=$1
-  local path=$2
-  if [ -d "$path" ]; then
-    echo -e "${YELLOW}Indexing: $name → $path${NC}"
-    QDRANT_ENDPOINT="$QDRANT_ENDPOINT" \
-    OLLAMA_ENDPOINT="$OLLAMA_ENDPOINT" \
-    npx directory-indexer@latest index "$path" \
-      --collection "$name" \
-      2>&1 | tail -5
-    echo -e "${GREEN}✓ $name indexed${NC}\n"
-  else
-    echo -e "${YELLOW}⚠️  Path not found, skipping: $path${NC}\n"
+if [ ${#PATHS[@]} -eq 0 ]; then
+  echo -e "${RED}✗ No valid workspace paths found. Check $CONFIG_FILE${NC}"
+  exit 1
+fi
+
+# --- Extract text from PDF/PPTX/DOCX/XLSX ---
+VENV_PYTHON="$HOME/.local-mcp-indexer/venv/bin/python3"
+EXTRACT_DIR="$HOME/.local-mcp-indexer/extracted"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+if [ -x "$VENV_PYTHON" ]; then
+  echo -e "\n${YELLOW}Extracting text from PDF/PPTX/DOCX/XLSX...${NC}"
+  "$VENV_PYTHON" "$SCRIPT_DIR/extract.py" "${PATHS[@]}" --output-dir "$EXTRACT_DIR" --clean
+  if [ -d "$EXTRACT_DIR" ] && [ "$(ls -A "$EXTRACT_DIR" 2>/dev/null)" ]; then
+    PATHS+=("$EXTRACT_DIR")
+    echo -e "${GREEN}✓ Extracted documents added to indexing queue${NC}"
   fi
-}
+else
+  echo -e "\n${YELLOW}⚠ Extraction venv not found. Run setup.sh to enable PDF/DOCX/PPTX/XLSX extraction.${NC}"
+fi
 
-[ -n "$WORKSPACE_ONE" ]   && index_workspace "workspace-one" "$WORKSPACE_ONE"
-[ -n "$WORKSPACE_TWO" ]   && index_workspace "workspace-two" "$WORKSPACE_TWO"
-[ -n "$WORKSPACE_THREE" ] && index_workspace "workspace-three" "$WORKSPACE_THREE"
+echo -e "\n${YELLOW}Indexing ${#PATHS[@]} path(s)...${NC}\n"
+for p in "${PATHS[@]}"; do
+  echo -e "  • $p"
+done
+echo ""
+
+QDRANT_ENDPOINT="$QDRANT_ENDPOINT" \
+OLLAMA_ENDPOINT="$OLLAMA_ENDPOINT" \
+npx directory-indexer@latest index "${PATHS[@]}" \
+  2>&1 | tail -10
 
 echo -e "${GREEN}=== Indexing complete! ===${NC}"
 echo -e "Now run ${YELLOW}./start.sh${NC} to start the MCP server."

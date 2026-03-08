@@ -163,6 +163,16 @@ echo -e "${YELLOW}Checking directory-indexer...${NC}"
 npx directory-indexer@latest --version 2>/dev/null || true
 echo -e "${GREEN}✓ directory-indexer available via npx${NC}"
 
+# --- 11. Python venv for document extraction ---
+VENV_DIR="$HOME/.local-mcp-indexer/venv"
+if [ ! -d "$VENV_DIR" ]; then
+  echo -e "${YELLOW}Creating Python venv for document extraction...${NC}"
+  python3 -m venv "$VENV_DIR"
+fi
+echo -e "${YELLOW}Installing Python extraction dependencies...${NC}"
+"$VENV_DIR/bin/pip" install -q -r "$(cd "$(dirname "$0")" && pwd)/requirements.txt"
+echo -e "${GREEN}✓ Python extraction dependencies installed${NC}"
+
 echo -e "\n${GREEN}=== Setup complete! ===${NC}"
 echo -e "Selected tunnel: ${CYAN}$TUNNEL_TYPE${NC}"
 echo -e "\nNext steps:"

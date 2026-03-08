@@ -7,7 +7,7 @@ Usage:
   python3 search.py "your query here"
   python3 search.py "your query here" --collection workspace-one
   python3 search.py "your query here" --limit 10
-  python3 search.py --ui   (starts a local web UI on http://localhost:5000)
+  python3 search.py --ui   (starts a local web UI on http://localhost:5050)
 """
 
 import argparse
@@ -76,7 +76,7 @@ def format_results(results: list[dict], collection: str, query: str) -> str:
         payload = hit.get("payload", {})
         score   = hit.get("score", 0)
         content = payload.get("content", payload.get("text", "")).strip()
-        source  = payload.get("source", payload.get("file", "unknown"))
+        source  = payload.get("source", payload.get("filePath", payload.get("file", "unknown")))
         lines += [
             f"\n[{i}] Score: {score:.4f}",
             f"    File : {source}",
@@ -159,79 +159,79 @@ HTML_TEMPLATE = """<!DOCTYPE html>
            onkeydown="if(event.key==='Enter') doSearch()">
     <select id="collection">
       <option value="">All collections</option>
-      {collection_options}
+      __COLLECTION_OPTIONS__
     </select>
     <button onclick="doSearch()">Search</button>
   </div>
   <div class="options">
-    <label>Results <input type="number" id="limit" value="{default_limit}" min="1" max="50"></label>
+    <label>Results <input type="number" id="limit" value="__DEFAULT_LIMIT__" min="1" max="50"></label>
   </div>
   <div id="status"></div>
   <div id="results"></div>
 
   <script>
-    async function doSearch() {{
+    async function doSearch() {
       const query = document.getElementById('query').value.trim();
       if (!query) return;
       const collection = document.getElementById('collection').value;
       const limit = document.getElementById('limit').value;
       document.getElementById('status').textContent = 'Searching...';
       document.getElementById('results').innerHTML = '';
-      try {{
-        const resp = await fetch('/search', {{
+      try {
+        const resp = await fetch('/search', {
           method: 'POST',
-          headers: {{'Content-Type': 'application/json'}},
-          body: JSON.stringify({{query, collection, limit: parseInt(limit)}})
-        }});
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({query, collection, limit: parseInt(limit)})
+        });
         const data = await resp.json();
         renderResults(data, query);
-      }} catch(e) {{
+      } catch(e) {
         document.getElementById('status').textContent = 'Error: ' + e.message;
-      }}
-    }}
+      }
+    }
 
-    function renderResults(data, query) {{
+    function renderResults(data, query) {
       const container = document.getElementById('results');
       let total = 0;
       let html = '';
-      for (const [col, hits] of Object.entries(data)) {{
-        html += `<div class="collection-label">📁 ${{col}}</div>`;
-        if (!hits.length) {{
+      for (const [col, hits] of Object.entries(data)) {
+        html += `<div class="collection-label">📁 ${col}</div>`;
+        if (!hits.length) {
           html += `<div class="empty">No results in this collection.</div>`;
-        }} else {{
+        } else {
           total += hits.length;
-          hits.forEach((h, i) => {{
+          hits.forEach((h, i) => {
             const content = (h.payload.content || h.payload.text || '').trim();
-            const source  = h.payload.source || h.payload.file || 'unknown';
+            const source  = h.payload.source || h.payload.filePath || h.payload.file || 'unknown';
             html += `
               <div class="result">
                 <div class="result-header">
-                  <span style="font-size:0.85rem;color:#aaa">#${{i+1}}</span>
-                  <span class="score">score ${{h.score.toFixed(4)}}</span>
+                  <span style="font-size:0.85rem;color:#aaa">#${i+1}</span>
+                  <span class="score">score ${h.score.toFixed(4)}</span>
                 </div>
-                <div class="source">📄 ${{source}}</div>
-                <div class="content">${{content.slice(0, 500)}}${{content.length > 500 ? '...' : ''}}</div>
+                <div class="source">📄 ${source}</div>
+                <div class="content">${content.slice(0, 500)}${content.length > 500 ? '...' : ''}</div>
               </div>`;
-          }});
-        }}
-      }}
+          });
+        }
+      }
       document.getElementById('status').textContent =
-        total ? `${{total}} result${{total !== 1 ? 's' : ''}} found` : 'No results found.';
+        total ? `${total} result${total !== 1 ? 's' : ''} found` : 'No results found.';
       container.innerHTML = html;
-    }}
+    }
   </script>
 </body>
 </html>"""
 
 
-def run_ui(port: int = 5000):
+def run_ui(port: int = 5050):
     """Start a minimal local web server for the search UI."""
     import http.server
 
     collections = list_collections()
     options = "\n".join(f'<option value="{c}">{c}</option>' for c in collections)
-    html = HTML_TEMPLATE.replace("{collection_options}", options) \
-                        .replace("{default_limit}", str(DEFAULT_LIMIT))
+    html = HTML_TEMPLATE.replace("__COLLECTION_OPTIONS__", options) \
+                        .replace("__DEFAULT_LIMIT__", str(DEFAULT_LIMIT))
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args): pass  # suppress request logs
@@ -275,7 +275,7 @@ if __name__ == "__main__":
     parser.add_argument("--collection", "-c", default=None, help="Target collection (default: all)")
     parser.add_argument("--limit",      "-l", type=int, default=DEFAULT_LIMIT, help="Number of results")
     parser.add_argument("--ui",         action="store_true", help="Start local web UI")
-    parser.add_argument("--port",       type=int, default=5000, help="Web UI port (default: 5000)")
+    parser.add_argument("--port",       type=int, default=5050, help="Web UI port (default: 5050)")
     args = parser.parse_args()
 
     if args.ui:
